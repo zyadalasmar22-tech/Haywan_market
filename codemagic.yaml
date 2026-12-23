@@ -1,10 +1,13 @@
+
 workflows:
   haywan-market-android:
     name: Haywan Market Android
     max_build_duration: 60
     instance_type: mac_mini_m2
+
     environment:
       flutter: stable
+
     scripts:
       - name: Generate Android project files
         script: flutter create --platforms=android .
@@ -13,10 +16,7 @@ workflows:
         script: flutter pub get
 
       - name: Build Android APK
-        script: |
-          flutter build apk --release --verbose
-          echo "Searching for generated APK..."
-          find build -type f -name "*.apk" -print
+        script: flutter build apk --release
 
     artifacts:
-      - build/**/*.apk
+      - build/app/outputs/flutter-apk/app-release.apk
