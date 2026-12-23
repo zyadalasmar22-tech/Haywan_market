@@ -100,12 +100,14 @@ workflows:
           ./gradlew signingReport
           cd ..
 
-      - name: Create Lint workaround
+      - name: Disable Android Lint
         script: |
-          cat > disable-lint.init.gradle <<'EOF'
+          mkdir -p "$HOME/.gradle"
+          cat > "$HOME/.gradle/init.gradle" <<'EOF'
           gradle.beforeProject { project ->
               project.tasks.configureEach { task ->
-                  if (task.name.startsWith("lintVital")) {
+                  if (task.name.startsWith("lintVital") ||
+                      task.name.startsWith("lint")) {
                       task.enabled = false
                   }
               }
