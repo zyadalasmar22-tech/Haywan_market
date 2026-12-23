@@ -63,9 +63,7 @@ workflows:
 
           config = Path("android/app/google-services.json")
           if not config.exists():
-              raise SystemExit(
-                  "Missing android/app/google-services.json"
-              )
+              raise SystemExit("Missing google-services.json")
 
           print("Firebase Google Services configured.")
           PY
@@ -75,10 +73,32 @@ workflows:
 
       - name: Show Android SHA fingerprints
         script: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          KEY_DIR="$SDK_ROOT/.android"
+          mkdir -p "$KEY_DIR"
+
+          if [ ! -f "$KEY_DIR/debug.keystore" ]; then
+            keytool -genkeypair \
+              -v \
+              -keystore "$KEY_DIR/debug.keystore" \
+              -storepass android \
+              -alias AndroidDebugKey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          keytool -list -v \
+            -keystore "$KEY_DIR/debug.keystore" \
+            -storepass android \
+            -alias AndroidDebugKey \
+            | tee signing-report.txt
+
           cd android
-          ./gradlew signingReport | tee ../signing-report.txt
+          ./gradlew signingReport
           cd ..
-          echo "SHA fingerprint report generated."
 
       - name: Create Lint workaround
         script: |
