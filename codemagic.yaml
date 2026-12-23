@@ -9,22 +9,14 @@ workflows:
       - name: Generate Android project files
         script: flutter create --platforms=android .
 
-      - name: Disable broken Android lint task
-        script: |
-          cat >> android/build.gradle <<'EOF'
-          subprojects {
-              tasks.configureEach { task ->
-                  if (task.name == "lintVitalAnalyzeRelease") {
-                      task.enabled = false
-                  }
-              }
-          }
-          EOF
-
       - name: Get Flutter packages
         script: flutter pub get
 
       - name: Build Android APK
-        script: flutter build apk --release
+        script: |
+          flutter build apk --release --verbose
+          echo "Searching for generated APK..."
+          find build -type f -name "*.apk" -print
+
     artifacts:
-      - build/app/outputs/flutter-apk/app-release.apk
+      - build/**/*.apk
