@@ -113,11 +113,7 @@ workflows:
           EOF
 
       - name: Build Android APK
-        script: |
-          cd android
-          ./gradlew -I ../disable-lint.init.gradle assembleRelease
-          cd ..
-          ls -lh build/app/outputs/flutter-apk/
+        script: flutter build apk --release
 
     artifacts:
       - build/app/outputs/flutter-apk/*.apk
