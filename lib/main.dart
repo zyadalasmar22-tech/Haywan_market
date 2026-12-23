@@ -1,11 +1,15 @@
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path_provider/path_provider.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const HaywanApp());
 }
 
@@ -16,12 +20,13 @@ class HaywanApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'سوق الحيوان',
+      title: 'سوق الحيوان العراقي',
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF167A50),
         ),
+        scaffoldBackgroundColor: const Color(0xFFF8FAF8),
       ),
       home: const HomePage(),
     );
@@ -35,19 +40,49 @@ class Animal {
   String price;
   String phone;
   String emoji;
-  List<XFile> images;
-  XFile? video;
+  String description;
+  List<String> images;
+  String? video;
 
-  Animal(
-    this.name,
-    this.category,
-    this.city,
-    this.price,
-    this.phone,
-    this.emoji, {
+  Animal({
+    required this.name,
+    required this.category,
+    required this.city,
+    required this.price,
+    required this.phone,
+    required this.emoji,
+    this.description = '',
     this.images = const [],
     this.video,
   });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'name': name,
+      'category': category,
+      'city': city,
+      'price': price,
+      'phone': phone,
+      'emoji': emoji,
+      'description': description,
+      'images': images,
+      'video': video,
+    };
+  }
+
+  factory Animal.fromMap(Map<String, dynamic> map) {
+    return Animal(
+      name: map['name'] ?? '',
+      category: map['category'] ?? 'أخرى',
+      city: map['city'] ?? 'بغداد',
+      price: map['price'] ?? '0',
+      phone: map['phone'] ?? '',
+      emoji: map['emoji'] ?? '🐾',
+      description: map['description'] ?? '',
+      images: List<String>.from(map['images'] ?? []),
+      video: map['video'],
+    );
+  }
 }
 
 class HomePage extends StatefulWidget {
@@ -65,12 +100,15 @@ class _HomePageState extends State<HomePage> {
   List<XFile> selectedImages = [];
   XFile? selectedVideo;
 
+  bool loading = true;
+
   String selected = 'الكل';
   String search = '';
 
   final nameController = TextEditingController();
   final priceController = TextEditingController();
   final phoneController = TextEditingController();
+  final descriptionController = TextEditingController();
 
   final categories = [
     'الكل',
@@ -79,7 +117,7 @@ class _HomePageState extends State<HomePage> {
     'خيول',
     'حيوانات أليفة',
     'أسماك',
-    'أخرى'
+    'أخرى',
   ];
 
   final cities = [
@@ -100,79 +138,204 @@ class _HomePageState extends State<HomePage> {
     'ذي قار',
     'ميسان',
     'المثنى',
-    'صلاح الدين'
+    'صلاح الدين',
   ];
 
   String city = 'بغداد';
   String category = 'طيور';
 
-  final List<Animal> animals = [
-    Animal('زوج طيور بادجي', 'طيور', 'بغداد',
-        '35000', '07700000001', '🐦'),
-    Animal('ماعز بلدي', 'مواشي', 'ديالى',
-        '180000', '07700000002', '🐐'),
-    Animal('حصان عربي', 'خيول', 'نينوى',
-        '2500000', '07700000003', '🐎'),
-    Animal('قط منزلي', 'حيوانات أليفة', 'أربيل',
-        '75000', '07700000004', '🐈'),
-  ];
+  List<Animal> animals = [];
+
+  @override
+  void initState() {
+    super.initState();
+    loadAnimals();
+  }
 
   @override
   void dispose() {
     nameController.dispose();
     priceController.dispose();
     phoneController.dispose();
+    descriptionController.dispose();
     super.dispose();
   }
 
-  // اختيار صور متعددة من المعرض
+  // الإعلانات التجريبية
+  List<Animal> demoAnimals() {
+    return [
+      Animal(
+        name: 'زوج طيور بادجي',
+        category: 'طيور',
+        city: 'بغداد',
+        price: '35000',
+        phone: '07700000001',
+        emoji: '🐦',
+        description: 'زوج طيور بادجي.',
+      ),
+      Animal(
+        name: 'ماعز بلدي',
+        category: 'مواشي',
+        city: 'ديالى',
+        price: '180000',
+        phone: '07700000002',
+        emoji: '🐐',
+        description: 'ماعز بلدي.',
+      ),
+      Animal(
+        name: 'حصان عربي',
+        category: 'خيول',
+        city: 'نينوى',
+        price: '2500000',
+        phone: '07700000003',
+        emoji: '🐎',
+        description: 'حصان عربي.',
+      ),
+      Animal(
+        name: 'قط منزلي',
+        category: 'حيوانات أليفة',
+        city: 'أربيل',
+        price: '75000',
+        phone: '07700000004',
+        emoji: '🐈',
+        description: 'قط منزلي.',
+      ),
+    ];
+  }
+
+  // حفظ الإعلانات في الهاتف
+  Future<void> saveAnimals() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      final data = animals.map((a) => a.toMap()).toList();
+
+      await prefs.setString('animals_data', jsonEncode(data));
+    } catch (e) {
+      debugPrint('Save error: $e');
+    }
+  }
+
+  // استرجاع الإعلانات عند فتح التطبيق
+  Future<void> loadAnimals() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      final saved = prefs.getString('animals_data');
+
+      if (saved != null) {
+        final List decoded = jsonDecode(saved);
+
+        animals = decoded.map((item) {
+          return Animal.fromMap(
+            Map<String, dynamic>.from(item),
+          );
+        }).toList();
+      } else {
+        animals = demoAnimals();
+        await saveAnimals();
+      }
+    } catch (e) {
+      debugPrint('Load error: $e');
+      animals = demoAnimals();
+    }
+
+    if (mounted) {
+      setState(() {
+        loading = false;
+      });
+    }
+  }
+
+  // نسخ الصور والفيديو إلى مجلد دائم
+  Future<String> saveMedia(XFile file) async {
+    final appDirectory = await getApplicationDocumentsDirectory();
+
+    final mediaDirectory = Directory(
+      '${appDirectory.path}/animal_media',
+    );
+
+    if (!await mediaDirectory.exists()) {
+      await mediaDirectory.create(recursive: true);
+    }
+
+    final extension = file.path.contains('.')
+        ? file.path.split('.').last
+        : 'jpg';
+
+    final fileName =
+        '${DateTime.now().microsecondsSinceEpoch}.$extension';
+
+    final destination = '${mediaDirectory.path}/$fileName';
+
+    await File(file.path).copy(destination);
+
+    return destination;
+  }
+
   Future<void> pickImages() async {
-    final images = await picker.pickMultiImage();
+    try {
+      final images = await picker.pickMultiImage(
+        imageQuality: 85,
+      );
 
-    if (images.isNotEmpty && mounted) {
-      setState(() {
-        selectedImages.addAll(images);
-      });
+      if (images.isNotEmpty && mounted) {
+        setState(() {
+          selectedImages.addAll(images);
+        });
+      }
+    } catch (e) {
+      showMessage('تعذر اختيار الصور');
     }
   }
 
-  // التصوير بالكاميرا
   Future<void> takePhoto() async {
-    final photo = await picker.pickImage(
-      source: ImageSource.camera,
-    );
+    try {
+      final photo = await picker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 85,
+      );
 
-    if (photo != null && mounted) {
-      setState(() {
-        selectedImages.add(photo);
-      });
+      if (photo != null && mounted) {
+        setState(() {
+          selectedImages.add(photo);
+        });
+      }
+    } catch (e) {
+      showMessage('تعذر فتح الكاميرا');
     }
   }
 
-  // تسجيل فيديو بالكاميرا
   Future<void> recordVideo() async {
-    final video = await picker.pickVideo(
-      source: ImageSource.camera,
-      maxDuration: const Duration(seconds: 60),
-    );
+    try {
+      final video = await picker.pickVideo(
+        source: ImageSource.camera,
+        maxDuration: const Duration(seconds: 60),
+      );
 
-    if (video != null && mounted) {
-      setState(() {
-        selectedVideo = video;
-      });
+      if (video != null && mounted) {
+        setState(() {
+          selectedVideo = video;
+        });
+      }
+    } catch (e) {
+      showMessage('تعذر تسجيل الفيديو');
     }
   }
 
-  // اختيار فيديو من المعرض
   Future<void> pickVideoGallery() async {
-    final video = await picker.pickVideo(
-      source: ImageSource.gallery,
-    );
+    try {
+      final video = await picker.pickVideo(
+        source: ImageSource.gallery,
+      );
 
-    if (video != null && mounted) {
-      setState(() {
-        selectedVideo = video;
-      });
+      if (video != null && mounted) {
+        setState(() {
+          selectedVideo = video;
+        });
+      }
+    } catch (e) {
+      showMessage('تعذر اختيار الفيديو');
     }
   }
 
@@ -185,74 +348,103 @@ class _HomePageState extends State<HomePage> {
     return '🐾';
   }
 
-  // نشر الإعلان
-  void publishAnimal() {
+  void showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  // نشر الإعلان وحفظ الوسائط
+  Future<void> publishAnimal() async {
     if (nameController.text.trim().isEmpty ||
         priceController.text.trim().isEmpty ||
         phoneController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('يرجى إكمال المعلومات'),
-        ),
-      );
+      showMessage('يرجى إكمال المعلومات المطلوبة');
       return;
     }
 
-    setState(() {
-      animals.insert(
-        0,
-        Animal(
-          nameController.text.trim(),
-          category,
-          city,
-          priceController.text.trim(),
-          phoneController.text.trim(),
-          getEmoji(category),
-          images: List<XFile>.from(selectedImages),
-          video: selectedVideo,
-        ),
+    if (loading) return;
+
+    showMessage('جاري حفظ الإعلان...');
+
+    try {
+      final List<String> savedImages = [];
+
+      for (final image in selectedImages) {
+        savedImages.add(await saveMedia(image));
+      }
+
+      String? savedVideo;
+
+      if (selectedVideo != null) {
+        savedVideo = await saveMedia(selectedVideo!);
+      }
+
+      final animal = Animal(
+        name: nameController.text.trim(),
+        category: category,
+        city: city,
+        price: priceController.text.trim(),
+        phone: phoneController.text.trim(),
+        emoji: getEmoji(category),
+        description: descriptionController.text.trim(),
+        images: savedImages,
+        video: savedVideo,
       );
 
-      nameController.clear();
-      priceController.clear();
-      phoneController.clear();
+      setState(() {
+        animals.insert(0, animal);
 
-      selectedImages = [];
-      selectedVideo = null;
+        nameController.clear();
+        priceController.clear();
+        phoneController.clear();
+        descriptionController.clear();
 
-      page = 0;
-    });
+        selectedImages = [];
+        selectedVideo = null;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('تمت إضافة الإعلان محلياً'),
-      ),
-    );
+        page = 0;
+      });
+
+      await saveAnimals();
+
+      showMessage('تم نشر الإعلان وحفظه على الهاتف بنجاح');
+    } catch (e) {
+      showMessage('حدث خطأ أثناء حفظ الإعلان');
+      debugPrint('Publish error: $e');
+    }
   }
 
   Future<void> callSeller(String phone) async {
-    final uri = Uri(
-      scheme: 'tel',
-      path: phone,
-    );
+    final uri = Uri(scheme: 'tel', path: phone);
 
-    await launchUrl(uri);
+    if (!await launchUrl(uri)) {
+      showMessage('تعذر فتح تطبيق الاتصال');
+    }
   }
 
   Future<void> messageSeller(String phone) async {
-    final uri = Uri(
-      scheme: 'sms',
-      path: phone,
-    );
+    final uri = Uri(scheme: 'sms', path: phone);
 
-    await launchUrl(uri);
+    if (!await launchUrl(uri)) {
+      showMessage('تعذر فتح تطبيق الرسائل');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final filtered = animals.where((a) {
-      return (selected == 'الكل' || a.category == selected) &&
-          ('${a.name} ${a.city}'.contains(search));
+      final matchesCategory =
+          selected == 'الكل' || a.category == selected;
+
+      final matchesSearch =
+          '${a.name} ${a.city} ${a.category}'
+              .toLowerCase()
+              .contains(search.toLowerCase());
+
+      return matchesCategory && matchesSearch;
     }).toList();
 
     return Directionality(
@@ -266,11 +458,15 @@ class _HomePageState extends State<HomePage> {
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
         ),
-        body: page == 0
-            ? homePage(filtered)
-            : page == 1
-                ? addPage()
-                : accountPage(),
+        body: loading
+            ? const Center(
+                child: CircularProgressIndicator(),
+              )
+            : page == 0
+                ? homePage(filtered)
+                : page == 1
+                    ? addPage()
+                    : accountPage(),
         bottomNavigationBar: NavigationBar(
           selectedIndex: page,
           onDestinationSelected: (v) {
@@ -305,7 +501,7 @@ class _HomePageState extends State<HomePage> {
           decoration: BoxDecoration(
             color: const Color(0xFF167A50),
             borderRadius: BorderRadius.circular(18),
-          ),
+        ),
           child: const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -371,40 +567,46 @@ class _HomePageState extends State<HomePage> {
               child: Text('لا توجد إعلانات'),
             ),
           ),
-        ...filtered.map((a) => Card(
-          child: ListTile(
-            contentPadding: const EdgeInsets.all(12),
-            leading: a.images.isNotEmpty
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.file(
-                      File(a.images.first.path),
-                      width: 65,
-                      height: 65,
-                      fit: BoxFit.cover,
+        ...filtered.map((a) {
+          final hasImage = a.images.isNotEmpty &&
+              File(a.images.first).existsSync();
+
+          return Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              contentPadding: const EdgeInsets.all(12),
+              leading: hasImage
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.file(
+                        File(a.images.first),
+                        width: 65,
+                        height: 65,
+                        fit: BoxFit.cover,
+                      ),
+                    )
+                  : Text(
+                      a.emoji,
+                      style: const TextStyle(fontSize: 35),
                     ),
-                  )
-                : Text(
-                    a.emoji,
-                    style: const TextStyle(fontSize: 35),
-                  ),
-            title: Text(
-              a.name,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
+              title: Text(
+                a.name,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-            ),
-            subtitle: Text('${a.category} • ${a.city}'),
-            trailing: Text(
-              '${a.price} د.ع',
-              style: const TextStyle(
-                color: Color(0xFF167A50),
-                fontWeight: FontWeight.bold,
+              subtitle: Text('${a.category} • ${a.city}'),
+              trailing: Text(
+                '${a.price} د.ع',
+                style: const TextStyle(
+                  color: Color(0xFF167A50),
+                  fontWeight: FontWeight.bold,
+                ),
               ),
+              onTap: () => details(a),
             ),
-            onTap: () => details(a),
-          ),
-        )),
+          );
+        }),
         const SizedBox(height: 15),
         const Text(
           'تنبيه: الإعلانات الحالية تجريبية وليست عروض بيع حقيقية.',
@@ -493,8 +695,18 @@ class _HomePageState extends State<HomePage> {
             border: OutlineInputBorder(),
           ),
         ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: descriptionController,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            labelText: 'وصف الحيوان وتفاصيله',
+            hintText: 'اكتب العمر والحالة والمعلومات المهمة...',
+            border: OutlineInputBorder(),
+            alignLabelWithHint: true,
+          ),
+        ),
         const SizedBox(height: 22),
-
         const Text(
           'صور الحيوان',
           style: TextStyle(
@@ -518,7 +730,6 @@ class _HomePageState extends State<HomePage> {
             ),
           ],
         ),
-
         if (selectedImages.isNotEmpty) ...[
           const SizedBox(height: 12),
           SizedBox(
@@ -564,7 +775,6 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ],
-
         const SizedBox(height: 22),
         const Text(
           'فيديو الإعلان',
@@ -589,7 +799,6 @@ class _HomePageState extends State<HomePage> {
             ),
           ],
         ),
-
         if (selectedVideo != null)
           ListTile(
             leading: const Icon(Icons.video_file),
@@ -610,7 +819,6 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ),
-
         const SizedBox(height: 25),
         SizedBox(
           width: double.infinity,
@@ -677,10 +885,21 @@ class _HomePageState extends State<HomePage> {
                       height: 220,
                       child: PageView(
                         children: a.images.map((image) {
+                          final file = File(image);
+
+                          if (!file.existsSync()) {
+                            return const Center(
+                              child: Icon(
+                                Icons.image_not_supported,
+                                size: 50,
+                              ),
+                            );
+                          }
+
                           return ClipRRect(
                             borderRadius: BorderRadius.circular(12),
                             child: Image.file(
-                              File(image.path),
+                              file,
                               fit: BoxFit.cover,
                               width: double.infinity,
                             ),
@@ -695,7 +914,6 @@ class _HomePageState extends State<HomePage> {
                         style: const TextStyle(fontSize: 90),
                       ),
                     ),
-
                   const SizedBox(height: 15),
                   Text(
                     a.name,
@@ -716,7 +934,20 @@ class _HomePageState extends State<HomePage> {
                   Text('${a.category} • ${a.city}'),
                   const SizedBox(height: 8),
                   Text('رقم الهاتف: ${a.phone}'),
-
+                  const SizedBox(height: 12),
+                  const Text(
+                    'وصف الإعلان',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 17,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    a.description.isEmpty
+                        ? 'لا يوجد وصف'
+                        : a.description,
+                  ),
                   if (a.video != null)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -725,9 +956,10 @@ class _HomePageState extends State<HomePage> {
                         color: Color(0xFF167A50),
                       ),
                       title: const Text('يوجد فيديو مرفق بالإعلان'),
-                      subtitle: Text(a.video!.name),
+                      subtitle: Text(
+                        a.video!.split('/').last,
+                      ),
                     ),
-
                   const Spacer(),
                   SizedBox(
                     width: double.infinity,
