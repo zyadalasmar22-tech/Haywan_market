@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "161158907566",
+    "project_id": "haywan-market-iraq",
+    "storage_bucket": "haywan-market-iraq.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:161158907566:android:152ea877df22a10766cf3f",
+        "android_client_info": {
+          "package_name": "com.example.haywan_market"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDc6gzjk_b8M27hp3qNTiTbTRl--jRw670"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
