@@ -1,6 +1,8 @@
 
-import 'package:image_picker/image_picker.dart';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 void main() {
@@ -33,9 +35,19 @@ class Animal {
   String price;
   String phone;
   String emoji;
+  List<XFile> images;
+  XFile? video;
 
-  Animal(this.name, this.category, this.city,
-      this.price, this.phone, this.emoji);
+  Animal(
+    this.name,
+    this.category,
+    this.city,
+    this.price,
+    this.phone,
+    this.emoji, {
+    this.images = const [],
+    this.video,
+  });
 }
 
 class HomePage extends StatefulWidget {
@@ -47,6 +59,12 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int page = 0;
+
+  final ImagePicker picker = ImagePicker();
+
+  List<XFile> selectedImages = [];
+  XFile? selectedVideo;
+
   String selected = 'الكل';
   String search = '';
 
@@ -55,16 +73,34 @@ class _HomePageState extends State<HomePage> {
   final phoneController = TextEditingController();
 
   final categories = [
-    'الكل', 'طيور', 'مواشي', 'خيول',
-    'حيوانات أليفة', 'أسماك', 'أخرى'
+    'الكل',
+    'طيور',
+    'مواشي',
+    'خيول',
+    'حيوانات أليفة',
+    'أسماك',
+    'أخرى'
   ];
 
   final cities = [
-    'بغداد', 'نينوى', 'البصرة', 'أربيل',
-    'ديالى', 'الأنبار', 'كركوك', 'السليمانية',
-    'دهوك', 'النجف', 'كربلاء', 'بابل',
-    'واسط', 'القادسية', 'ذي قار', 'ميسان',
-    'المثنى', 'صلاح الدين'
+    'بغداد',
+    'نينوى',
+    'البصرة',
+    'أربيل',
+    'ديالى',
+    'الأنبار',
+    'كركوك',
+    'السليمانية',
+    'دهوك',
+    'النجف',
+    'كربلاء',
+    'بابل',
+    'واسط',
+    'القادسية',
+    'ذي قار',
+    'ميسان',
+    'المثنى',
+    'صلاح الدين'
   ];
 
   String city = 'بغداد';
@@ -87,6 +123,129 @@ class _HomePageState extends State<HomePage> {
     priceController.dispose();
     phoneController.dispose();
     super.dispose();
+  }
+
+  // اختيار صور متعددة من المعرض
+  Future<void> pickImages() async {
+    final images = await picker.pickMultiImage();
+
+    if (images.isNotEmpty && mounted) {
+      setState(() {
+        selectedImages.addAll(images);
+      });
+    }
+  }
+
+  // التصوير بالكاميرا
+  Future<void> takePhoto() async {
+    final photo = await picker.pickImage(
+      source: ImageSource.camera,
+    );
+
+    if (photo != null && mounted) {
+      setState(() {
+        selectedImages.add(photo);
+      });
+    }
+  }
+
+  // تسجيل فيديو بالكاميرا
+  Future<void> recordVideo() async {
+    final video = await picker.pickVideo(
+      source: ImageSource.camera,
+      maxDuration: const Duration(seconds: 60),
+    );
+
+    if (video != null && mounted) {
+      setState(() {
+        selectedVideo = video;
+      });
+    }
+  }
+
+  // اختيار فيديو من المعرض
+  Future<void> pickVideoGallery() async {
+    final video = await picker.pickVideo(
+      source: ImageSource.gallery,
+    );
+
+    if (video != null && mounted) {
+      setState(() {
+        selectedVideo = video;
+      });
+    }
+  }
+
+  String getEmoji(String value) {
+    if (value == 'طيور') return '🐦';
+    if (value == 'مواشي') return '🐑';
+    if (value == 'خيول') return '🐎';
+    if (value == 'حيوانات أليفة') return '🐈';
+    if (value == 'أسماك') return '🐠';
+    return '🐾';
+  }
+
+  // نشر الإعلان
+  void publishAnimal() {
+    if (nameController.text.trim().isEmpty ||
+        priceController.text.trim().isEmpty ||
+        phoneController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('يرجى إكمال المعلومات'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      animals.insert(
+        0,
+        Animal(
+          nameController.text.trim(),
+          category,
+          city,
+          priceController.text.trim(),
+          phoneController.text.trim(),
+          getEmoji(category),
+          images: List<XFile>.from(selectedImages),
+          video: selectedVideo,
+        ),
+      );
+
+      nameController.clear();
+      priceController.clear();
+      phoneController.clear();
+
+      selectedImages = [];
+      selectedVideo = null;
+
+      page = 0;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('تمت إضافة الإعلان محلياً'),
+      ),
+    );
+  }
+
+  Future<void> callSeller(String phone) async {
+    final uri = Uri(
+      scheme: 'tel',
+      path: phone,
+    );
+
+    await launchUrl(uri);
+  }
+
+  Future<void> messageSeller(String phone) async {
+    final uri = Uri(
+      scheme: 'sms',
+      path: phone,
+    );
+
+    await launchUrl(uri);
   }
 
   @override
@@ -119,17 +278,24 @@ class _HomePageState extends State<HomePage> {
           },
           destinations: const [
             NavigationDestination(
-              icon: Icon(Icons.home), label: 'الرئيسية'),
+              icon: Icon(Icons.home),
+              label: 'الرئيسية',
+            ),
             NavigationDestination(
-              icon: Icon(Icons.add_circle), label: 'أضف إعلان'),
+              icon: Icon(Icons.add_circle),
+              label: 'أضف إعلان',
+            ),
             NavigationDestination(
-              icon: Icon(Icons.person), label: 'حسابي'),
+              icon: Icon(Icons.person),
+              label: 'حسابي',
+            ),
           ],
         ),
       ),
     );
   }
 
+  // الصفحة الرئيسية
   Widget homePage(List<Animal> filtered) {
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -169,9 +335,13 @@ class _HomePageState extends State<HomePage> {
           onChanged: (v) => setState(() => search = v),
         ),
         const SizedBox(height: 15),
-        const Text('الأقسام',
-            style: TextStyle(fontSize: 19,
-                fontWeight: FontWeight.bold)),
+        const Text(
+          'الأقسام',
+          style: TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 7,
@@ -186,18 +356,44 @@ class _HomePageState extends State<HomePage> {
           }).toList(),
         ),
         const SizedBox(height: 18),
-        const Text('أحدث الإعلانات',
-            style: TextStyle(fontSize: 19,
-                fontWeight: FontWeight.bold)),
+        const Text(
+          'أحدث الإعلانات',
+          style: TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         const SizedBox(height: 10),
+        if (filtered.isEmpty)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(25),
+              child: Text('لا توجد إعلانات'),
+            ),
+          ),
         ...filtered.map((a) => Card(
           child: ListTile(
             contentPadding: const EdgeInsets.all(12),
-            leading: Text(a.emoji,
-                style: const TextStyle(fontSize: 35)),
-            title: Text(a.name,
-                style: const TextStyle(
-                    fontWeight: FontWeight.bold)),
+            leading: a.images.isNotEmpty
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.file(
+                      File(a.images.first.path),
+                      width: 65,
+                      height: 65,
+                      fit: BoxFit.cover,
+                    ),
+                  )
+                : Text(
+                    a.emoji,
+                    style: const TextStyle(fontSize: 35),
+                  ),
+            title: Text(
+              a.name,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
             subtitle: Text('${a.category} • ${a.city}'),
             trailing: Text(
               '${a.price} د.ع',
@@ -212,19 +408,27 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(height: 15),
         const Text(
           'تنبيه: الإعلانات الحالية تجريبية وليست عروض بيع حقيقية.',
-          style: TextStyle(color: Colors.grey, fontSize: 12),
+          style: TextStyle(
+            color: Colors.grey,
+            fontSize: 12,
+          ),
         ),
       ],
     );
   }
 
+  // صفحة إضافة الإعلان
   Widget addPage() {
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        const Text('إضافة إعلان جديد',
-            style: TextStyle(fontSize: 23,
-                fontWeight: FontWeight.bold)),
+        const Text(
+          'إضافة إعلان جديد',
+          style: TextStyle(
+            fontSize: 23,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         const SizedBox(height: 18),
         TextField(
           controller: nameController,
@@ -240,10 +444,17 @@ class _HomePageState extends State<HomePage> {
             labelText: 'القسم',
             border: OutlineInputBorder(),
           ),
-          items: categories.where((x) => x != 'الكل')
-              .map((x) => DropdownMenuItem(
-                value: x, child: Text(x))).toList(),
-          onChanged: (v) => setState(() => category = v!),
+          items: categories.where((x) => x != 'الكل').map((x) {
+            return DropdownMenuItem(
+              value: x,
+              child: Text(x),
+            );
+          }).toList(),
+          onChanged: (v) {
+            if (v != null) {
+              setState(() => category = v);
+            }
+          },
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
@@ -252,9 +463,17 @@ class _HomePageState extends State<HomePage> {
             labelText: 'المحافظة',
             border: OutlineInputBorder(),
           ),
-          items: cities.map((x) => DropdownMenuItem(
-            value: x, child: Text(x))).toList(),
-          onChanged: (v) => setState(() => city = v!),
+          items: cities.map((x) {
+            return DropdownMenuItem(
+              value: x,
+              child: Text(x),
+            );
+          }).toList(),
+          onChanged: (v) {
+            if (v != null) {
+              setState(() => city = v);
+            }
+          },
         ),
         const SizedBox(height: 12),
         TextField(
@@ -274,69 +493,170 @@ class _HomePageState extends State<HomePage> {
             border: OutlineInputBorder(),
           ),
         ),
-        const SizedBox(height: 20),
-        FilledButton.icon(
-          onPressed: () {
-            if (nameController.text.isEmpty ||
-                priceController.text.isEmpty ||
-                phoneController.text.isEmpty) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('يرجى إكمال المعلومات'),
-                ),
-              );
-              return;
-            }
+        const SizedBox(height: 22),
 
-            setState(() {
-              String emoji = category == 'طيور' ? '🐦' :
-                  category == 'خيول' ? '🐎' :
-                  category == 'مواشي' ? '🐑' : '🐾';
+        const Text(
+          'صور الحيوان',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: pickImages,
+              icon: const Icon(Icons.photo_library),
+              label: const Text('المعرض'),
+            ),
+            OutlinedButton.icon(
+              onPressed: takePhoto,
+              icon: const Icon(Icons.camera_alt),
+              label: const Text('الكاميرا'),
+            ),
+          ],
+        ),
 
-              animals.insert(0, Animal(
-                nameController.text,
-                category,
-                city,
-                priceController.text,
-                phoneController.text,
-                emoji,
-              ));
+        if (selectedImages.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 105,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: selectedImages.asMap().entries.map((entry) {
+                final index = entry.key;
+                final image = entry.value;
 
-              nameController.clear();
-              priceController.clear();
-              phoneController.clear();
-              page = 0;
-            });
+                return Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.file(
+                          File(image.path),
+                          width: 100,
+                          height: 100,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      Positioned(
+                        top: 0,
+                        right: 0,
+                        child: IconButton(
+                          onPressed: () {
+                            setState(() {
+                              selectedImages.removeAt(index);
+                            });
+                          },
+                          icon: const Icon(
+                            Icons.cancel,
+                            color: Colors.red,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
 
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('تمت إضافة الإعلان محلياً'),
+        const SizedBox(height: 22),
+        const Text(
+          'فيديو الإعلان',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: recordVideo,
+              icon: const Icon(Icons.videocam),
+              label: const Text('تسجيل فيديو'),
+            ),
+            OutlinedButton.icon(
+              onPressed: pickVideoGallery,
+              icon: const Icon(Icons.video_library),
+              label: const Text('اختيار فيديو'),
+            ),
+          ],
+        ),
+
+        if (selectedVideo != null)
+          ListTile(
+            leading: const Icon(Icons.video_file),
+            title: Text(
+              selectedVideo!.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: IconButton(
+              onPressed: () {
+                setState(() {
+                  selectedVideo = null;
+                });
+              },
+              icon: const Icon(
+                Icons.delete,
+                color: Colors.red,
               ),
-            );
-          },
-          icon: const Icon(Icons.publish),
-          label: const Text('نشر الإعلان'),
+            ),
+          ),
+
+        const SizedBox(height: 25),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: publishAnimal,
+            icon: const Icon(Icons.publish),
+            label: const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text(
+                'نشر الإعلان',
+                style: TextStyle(fontSize: 17),
+              ),
+            ),
+          ),
         ),
       ],
     );
   }
 
+  // صفحة الحساب
   Widget accountPage() {
     return const Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.person, size: 75,
-              color: Color(0xFF167A50)),
-          Text('حسابي',
-              style: TextStyle(fontSize: 24,
-                  fontWeight: FontWeight.bold)),
-          Text('سيتم تفعيل الحسابات عند ربط قاعدة البيانات'),
+          Icon(
+            Icons.person,
+            size: 75,
+            color: Color(0xFF167A50),
+          ),
+          Text(
+            'حسابي',
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Text(
+            'سيتم تفعيل الحسابات عند ربط قاعدة البيانات',
+          ),
         ],
       ),
     );
   }
 
+  // تفاصيل الإعلان
   void details(Animal a) {
     Navigator.push(
       context,
@@ -344,32 +664,75 @@ class _HomePageState extends State<HomePage> {
         builder: (_) => Directionality(
           textDirection: TextDirection.rtl,
           child: Scaffold(
-            appBar: AppBar(title: const Text('تفاصيل الإعلان')),
+            appBar: AppBar(
+              title: const Text('تفاصيل الإعلان'),
+            ),
             body: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Center(child: Text(a.emoji,
-                      style: const TextStyle(fontSize: 90))),
-                  Text(a.name,
-                      style: const TextStyle(fontSize: 24,
-                          fontWeight: FontWeight.bold)),
-                  Text('${a.price} دينار عراقي',
-                      style: const TextStyle(fontSize: 21,
-                          color: Color(0xFF167A50))),
+                  if (a.images.isNotEmpty)
+                    SizedBox(
+                      height: 220,
+                      child: PageView(
+                        children: a.images.map((image) {
+                          return ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.file(
+                              File(image.path),
+                              fit: BoxFit.cover,
+                              width: double.infinity,
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    )
+                  else
+                    Center(
+                      child: Text(
+                        a.emoji,
+                        style: const TextStyle(fontSize: 90),
+                      ),
+                    ),
+
+                  const SizedBox(height: 15),
+                  Text(
+                    a.name,
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${a.price} دينار عراقي',
+                    style: const TextStyle(
+                      fontSize: 21,
+                      color: Color(0xFF167A50),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Text('${a.category} • ${a.city}'),
+                  const SizedBox(height: 8),
+                  Text('رقم الهاتف: ${a.phone}'),
+
+                  if (a.video != null)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(
+                        Icons.video_file,
+                        color: Color(0xFF167A50),
+                      ),
+                      title: const Text('يوجد فيديو مرفق بالإعلان'),
+                      subtitle: Text(a.video!.name),
+                    ),
+
                   const Spacer(),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed: () async {
-                        final uri = Uri(
-                            scheme: 'tel', path: a.phone);
-                        if (await canLaunchUrl(uri)) {
-                          await launchUrl(uri);
-                        }
-                      },
+                      onPressed: () => callSeller(a.phone),
                       icon: const Icon(Icons.call),
                       label: const Text('اتصال بالبائع'),
                     ),
@@ -377,15 +740,7 @@ class _HomePageState extends State<HomePage> {
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
-                      onPressed: () async {
-                        final uri = Uri(
-                          scheme: 'sms',
-                          path: a.phone,
-                        );
-                        if (await canLaunchUrl(uri)) {
-                          await launchUrl(uri);
-                        }
-                      },
+                      onPressed: () => messageSeller(a.phone),
                       icon: const Icon(Icons.message),
                       label: const Text('مراسلة البائع'),
                     ),
