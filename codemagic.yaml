@@ -16,7 +16,7 @@ workflows:
       - name: Get Flutter packages
         script: flutter pub get
 
-      - name: Disable broken Android Lint tasks
+      - name: Create Lint workaround
         script: |
           cat > disable-lint.init.gradle <<'EOF'
           gradle.beforeProject { project ->
@@ -30,8 +30,9 @@ workflows:
 
       - name: Build Android APK
         script: |
-          export GRADLE_OPTS="-I $PWD/disable-lint.init.gradle"
-          flutter build apk --release
+          cd android
+          ./gradlew -I ../disable-lint.init.gradle assembleRelease
+          cd ..
           ls -lh build/app/outputs/flutter-apk/
 
     artifacts:
