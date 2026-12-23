@@ -13,6 +13,63 @@ workflows:
       - name: Generate Android project files
         script: flutter create --platforms=android .
 
+      - name: Configure Firebase Google Services
+        script: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings_files = [
+              Path("android/settings.gradle"),
+              Path("android/settings.gradle.kts")
+          ]
+
+          app_files = [
+              Path("android/app/build.gradle"),
+              Path("android/app/build.gradle.kts")
+          ]
+
+          settings = next((p for p in settings_files if p.exists()), None)
+          app = next((p for p in app_files if p.exists()), None)
+
+          if settings is None or app is None:
+              raise SystemExit("Android Gradle files were not generated.")
+
+          s = settings.read_text()
+          a = app.read_text()
+
+          if "com.google.gms.google-services" not in s:
+              match = re.search(r'plugins\s*\{', s)
+              if not match:
+                  raise SystemExit("Could not find plugins block in settings file.")
+              insert_at = match.end()
+              s = (
+                  s[:insert_at]
+                  + '\n    id("com.google.gms.google-services") version "4.4.2" apply false'
+                  + s[insert_at:]
+              )
+
+          if "com.google.gms.google-services" not in a:
+              match = re.search(r'plugins\s*\{', a)
+              if not match:
+                  raise SystemExit("Could not find plugins block in app Gradle file.")
+              insert_at = match.end()
+              a = (
+                  a[:insert_at]
+                  + '\n    id("com.google.gms.google-services")'
+                  + a[insert_at:]
+              )
+
+          settings.write_text(s)
+          app.write_text(a)
+
+          config = Path("android/app/google-services.json")
+          if not config.exists():
+              raise SystemExit("Firebase config file is missing: android/app/google-services.json")
+
+          print("Firebase Google Services configured successfully.")
+          PY
+
       - name: Get Flutter packages
         script: flutter pub get
 
